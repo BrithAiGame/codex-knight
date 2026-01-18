@@ -1,0 +1,21 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body {
+  font-family: 'Press Start 2P', sans-serif;
+  color: #e5ecff;
+  background: radial-gradient(circle at top, #1b2234 0%, #0c1018 45%, #07090f 100%);
+  background-attachment: fixed;
+}
+
+#root {
+  min-height: 100vh;
+}
