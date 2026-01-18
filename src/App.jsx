@@ -27,17 +27,239 @@ const CHARACTERS = [
 ]
 
 const ROOM_OBSTACLES = [
-  { x: 260, y: 170, w: 80, h: 60 },
-  { x: 620, y: 170, w: 80, h: 60 },
-  { x: 260, y: 330, w: 80, h: 60 },
-  { x: 620, y: 330, w: 80, h: 60 },
+  { x: 220, y: 150, w: 90, h: 70, type: 'crate' },
+  { x: 650, y: 150, w: 90, h: 70, type: 'crate' },
+  { x: 220, y: 330, w: 90, h: 70, type: 'crate' },
+  { x: 650, y: 330, w: 90, h: 70, type: 'crate' },
+  { x: 440, y: 230, w: 80, h: 80, type: 'pillar' },
 ]
+
+const TILE_SIZE = 24
+const TILE_PALETTE = {
+  base: '#121725',
+  baseAlt: '#1a2234',
+  baseDark: '#0b0f1a',
+  accent: '#212a3b',
+}
+
+const PIXEL_SPRITES = {
+  playerFront: [
+    '....XX....',
+    '...XXXX...',
+    '..XXXXXX..',
+    '.XX.XX.XX.',
+    '.XXXXXXXX.',
+    '.XX.XX.XX.',
+    '.XX....XX.',
+    '..X....X..',
+  ],
+  playerSide: [
+    '....XX....',
+    '...XXXX...',
+    '..XXXXX...',
+    '.XX.XX....',
+    '.XXXXXX...',
+    '.XX.XX....',
+    '..XX......',
+    '...X......',
+  ],
+  playerBack: [
+    '....XX....',
+    '...XXXX...',
+    '..XXXXXX..',
+    '.XX.XX.XX.',
+    '.XXXXXXXX.',
+    '.XX.XX.XX.',
+    '..XX..XX..',
+    '.X......X.',
+  ],
+  rangerFront: [
+    '....XX....',
+    '...X..X...',
+    '..XXXXXX..',
+    '.XX.XX.XX.',
+    '.XXXXXXXX.',
+    '.XX..XX...',
+    '..XX..XX..',
+    '.X......X.',
+  ],
+  rangerSide: [
+    '....XX....',
+    '...X..X...',
+    '..XXXXX...',
+    '.XX.XX....',
+    '.XXXXXX...',
+    '.XX..X....',
+    '..XX......',
+    '.X........',
+  ],
+  rangerBack: [
+    '....XX....',
+    '...X..X...',
+    '..XXXXXX..',
+    '.XX.XX.XX.',
+    '.XXXXXXXX.',
+    '.XX..XX...',
+    '..XX..XX..',
+    '..X....X..',
+  ],
+  alchemistFront: [
+    '....XX....',
+    '...XXXX...',
+    '..XX..XX..',
+    '.XX.XX.XX.',
+    '.XXXXXXXX.',
+    '.XX.XX.XX.',
+    '..XX..XX..',
+    '...X..X...',
+  ],
+  alchemistSide: [
+    '....XX....',
+    '...XXXX...',
+    '..XXX.....',
+    '.XX.XX....',
+    '.XXXXXX...',
+    '.XX.XX....',
+    '..XX......',
+    '...X......',
+  ],
+  alchemistBack: [
+    '....XX....',
+    '...XXXX...',
+    '..XX..XX..',
+    '.XX.XX.XX.',
+    '.XXXXXXXX.',
+    '.XX.XX.XX.',
+    '..XX..XX..',
+    '..X....X..',
+  ],
+  runnerFront: [
+    '...XXXX...',
+    '..XX..XX..',
+    '.XX.XX.XX.',
+    '.XX....XX.',
+    '.XX.XX.XX.',
+    '..XX..XX..',
+    '...X..X...',
+    '..X....X..',
+  ],
+  runnerSide: [
+    '...XXXX...',
+    '..XX..X...',
+    '.XX.XX....',
+    '.XX....X..',
+    '.XX.XX....',
+    '..XX..X...',
+    '...X......',
+    '..X.......',
+  ],
+  runnerBack: [
+    '...XXXX...',
+    '..XX..XX..',
+    '.XX.XX.XX.',
+    '.XX.XX.XX.',
+    '.XX.XX.XX.',
+    '..XX..XX..',
+    '...X..X...',
+    '..X....X..',
+  ],
+  shooterFront: [
+    '...XXXX...',
+    '..XX..XX..',
+    '.XX.XX.XX.',
+    '.XXXX.XX..',
+    '.XX.XXXX..',
+    '..XX..XX..',
+    '...X..X...',
+    '..X....X..',
+  ],
+  shooterSide: [
+    '...XXXX...',
+    '..XX..X...',
+    '.XX.XX....',
+    '.XXXX.XX..',
+    '.XX.XXX...',
+    '..XX..X...',
+    '...X......',
+    '..X.......',
+  ],
+  shooterBack: [
+    '...XXXX...',
+    '..XX..XX..',
+    '.XX.XX.XX.',
+    '.XX.XX.XX.',
+    '.XX.XX.XX.',
+    '..XX..XX..',
+    '...X..X...',
+    '..X....X..',
+  ],
+  bruteFront: [
+    '..XXXXXX..',
+    '.XXXXXXXX.',
+    '.XX.XX.XX.',
+    '.XXXXXXXX.',
+    '.XX.XX.XX.',
+    '.XX.XX.XX.',
+    '..XX..XX..',
+    '..X....X..',
+  ],
+  bruteSide: [
+    '..XXXXXX..',
+    '.XXXXXX...',
+    '.XX.XX....',
+    '.XXXXXX...',
+    '.XX.XX....',
+    '.XX.XX....',
+    '..XX......',
+    '..X.......',
+  ],
+  bruteBack: [
+    '..XXXXXX..',
+    '.XXXXXXXX.',
+    '.XX.XX.XX.',
+    '.XX.XX.XX.',
+    '.XX.XX.XX.',
+    '.XX.XX.XX.',
+    '..XX..XX..',
+    '..X....X..',
+  ],
+  slimeFront: [
+    '..XXXXXX..',
+    '.XX.XX.XX.',
+    '.XXXXXXXX.',
+    '.XX....XX.',
+    '.XXXXXXXX.',
+    '.XX.XX.XX.',
+    '..XX..XX..',
+    '...XXXX...',
+  ],
+  slimeSide: [
+    '..XXXXXX..',
+    '.XX.XXX...',
+    '.XXXXXX...',
+    '.XX..XX...',
+    '.XXXXXX...',
+    '.XX.XXX...',
+    '..XX......',
+    '...XXX....',
+  ],
+  slimeBack: [
+    '..XXXXXX..',
+    '.XXXXXXXX.',
+    '.XX.XX.XX.',
+    '.XX.XX.XX.',
+    '.XXXXXXXX.',
+    '.XX.XX.XX.',
+    '..XX..XX..',
+    '...XXXX...',
+  ],
+}
 
 const createGameState = (character) => ({
   player: {
     x: CANVAS_SIZE.width / 2,
     y: CANVAS_SIZE.height / 2,
-    speed: 180,
+    speed: 270,
     radius: 14,
     hp: 6,
     maxHp: 6,
@@ -45,6 +267,9 @@ const createGameState = (character) => ({
     maxEnergy: 100,
     cooldown: 0,
     invuln: 0,
+    hitTimer: 0,
+    facing: 'down',
+    moveTimer: 0,
     color: character.color,
     accent: character.accent,
   },
@@ -52,6 +277,8 @@ const createGameState = (character) => ({
   enemyBullets: [],
   enemies: [],
   particles: [],
+  trails: [],
+  hitBursts: [],
   score: 0,
   spawnTimer: 0.5,
   roomSeed: Math.random() * 1000,
@@ -81,14 +308,21 @@ const spawnEnemy = () => {
     position.y = randomBetween(padding, CANVAS_SIZE.height - padding)
   }
 
-  const isShooter = Math.random() > 0.65
+  const roll = Math.random()
+  const isShooter = roll > 0.62 && roll <= 0.86
+  const isBrute = roll > 0.86
+  const isSlime = roll <= 0.35
   return {
     ...position,
-    radius: isShooter ? 14 : 12,
-    speed: isShooter ? 70 : 90,
-    hp: isShooter ? 4 : 3,
-    type: isShooter ? 'shooter' : 'runner',
+    radius: isBrute ? 18 : isShooter ? 14 : 12,
+    speed: isBrute ? 60 : isShooter ? 70 : isSlime ? 75 : 95,
+    hp: isBrute ? 7 : isShooter ? 4 : isSlime ? 3 : 3,
+    type: isBrute ? 'brute' : isShooter ? 'shooter' : isSlime ? 'slime' : 'runner',
     shootTimer: randomBetween(0.8, 1.8),
+    wobble: randomBetween(0, Math.PI * 2),
+    facing: 'down',
+    moveTimer: 0,
+    hitTimer: 0,
   }
 }
 
@@ -109,6 +343,53 @@ const resolveObstacleCollision = (entity, obstacle) => {
     entity.x += pushX * overlap
     entity.y += pushY * overlap
   }
+}
+
+const drawPixelSprite = (ctx, sprite, x, y, size, colors, flipX = false) => {
+  const pixel = size / sprite.length
+  for (let row = 0; row < sprite.length; row += 1) {
+    for (let col = 0; col < sprite[row].length; col += 1) {
+      const cell = sprite[row][col]
+      if (cell === '.') continue
+      const color = cell === 'X' ? colors.primary : colors.secondary
+      const drawX = flipX ? x + (sprite[row].length - col - 1) * pixel : x + col * pixel
+      ctx.fillStyle = color
+      ctx.fillRect(drawX, y + row * pixel, pixel, pixel)
+    }
+  }
+}
+
+const facingFromVector = (x, y, previous) => {
+  if (Math.abs(x) > Math.abs(y)) {
+    return x > 0 ? 'right' : 'left'
+  }
+  if (Math.abs(y) > 0) {
+    return y > 0 ? 'down' : 'up'
+  }
+  return previous
+}
+
+const getPlayerSprite = (facing, characterIndex) => {
+  const base =
+    characterIndex === 1 ? 'ranger' : characterIndex === 2 ? 'alchemist' : 'player'
+  if (facing === 'up') return PIXEL_SPRITES[`${base}Back`]
+  if (facing === 'down') return PIXEL_SPRITES[`${base}Front`]
+  return PIXEL_SPRITES[`${base}Side`]
+}
+
+const getEnemySprite = (facing, type) => {
+  const base =
+    type === 'brute' ? 'brute' : type === 'slime' ? 'slime' : type === 'shooter' ? 'shooter' : 'runner'
+  if (facing === 'up') return PIXEL_SPRITES[`${base}Back`]
+  if (facing === 'down') return PIXEL_SPRITES[`${base}Front`]
+  return PIXEL_SPRITES[`${base}Side`]
+}
+
+const drawShadow = (ctx, x, y, radius) => {
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)'
+  ctx.beginPath()
+  ctx.ellipse(x, y + radius * 0.85, radius * 0.9, radius * 0.45, 0, 0, Math.PI * 2)
+  ctx.fill()
 }
 
 function App() {
@@ -300,6 +581,7 @@ function App() {
 
     player.invuln = Math.max(0, player.invuln - delta)
     player.cooldown = Math.max(0, player.cooldown - delta)
+    player.hitTimer = Math.max(0, player.hitTimer - delta)
 
     const moveX =
       (input.keys.has('d') || input.keys.has('D') ? 1 : 0) -
@@ -312,6 +594,16 @@ function App() {
       const length = Math.hypot(moveX, moveY) || 1
       player.x += (moveX / length) * player.speed * delta
       player.y += (moveY / length) * player.speed * delta
+      player.facing = facingFromVector(moveX, moveY, player.facing)
+      player.moveTimer += delta * 8
+      if (Math.random() < 0.4) {
+        state.trails.push({
+          x: player.x + randomBetween(-6, 6),
+          y: player.y + 12,
+          ttl: 0.25,
+          color: '#6d7891',
+        })
+      }
     }
 
     player.x = clamp(player.x, 40, CANVAS_SIZE.width - 40)
@@ -330,13 +622,18 @@ function App() {
     player.energy = clamp(player.energy + delta * 18, 0, player.maxEnergy)
 
     if (shootDirection && player.cooldown <= 0 && player.energy >= 8) {
+      player.facing = facingFromVector(shootDirection.x, shootDirection.y, player.facing)
       const bulletSpeed = 360
+      const spread = randomBetween(-0.05, 0.05)
+      const spreadX = shootDirection.x * Math.cos(spread) - shootDirection.y * Math.sin(spread)
+      const spreadY = shootDirection.x * Math.sin(spread) + shootDirection.y * Math.cos(spread)
       state.bullets.push({
         x: player.x + shootDirection.x * 18,
         y: player.y + shootDirection.y * 18,
-        vx: shootDirection.x * bulletSpeed,
-        vy: shootDirection.y * bulletSpeed,
+        vx: spreadX * bulletSpeed,
+        vy: spreadY * bulletSpeed,
         radius: 4,
+        ttl: 0.9,
       })
       player.cooldown = 0.18
       player.energy -= 8
@@ -345,10 +642,24 @@ function App() {
     state.bullets.forEach((bullet) => {
       bullet.x += bullet.vx * delta
       bullet.y += bullet.vy * delta
+      bullet.ttl -= delta
+      state.trails.push({
+        x: bullet.x,
+        y: bullet.y,
+        ttl: 0.2,
+        color: '#ffe7aa',
+      })
     })
     state.enemyBullets.forEach((bullet) => {
       bullet.x += bullet.vx * delta
       bullet.y += bullet.vy * delta
+      bullet.ttl -= delta
+      state.trails.push({
+        x: bullet.x,
+        y: bullet.y,
+        ttl: 0.2,
+        color: '#ff9a9a',
+      })
     })
 
     state.bullets = state.bullets.filter(
@@ -356,14 +667,16 @@ function App() {
         bullet.x > 0 &&
         bullet.x < CANVAS_SIZE.width &&
         bullet.y > 0 &&
-        bullet.y < CANVAS_SIZE.height,
+        bullet.y < CANVAS_SIZE.height &&
+        bullet.ttl > 0,
     )
     state.enemyBullets = state.enemyBullets.filter(
       (bullet) =>
         bullet.x > 0 &&
         bullet.x < CANVAS_SIZE.width &&
         bullet.y > 0 &&
-        bullet.y < CANVAS_SIZE.height,
+        bullet.y < CANVAS_SIZE.height &&
+        bullet.ttl > 0,
     )
 
     state.spawnTimer -= delta
@@ -374,8 +687,13 @@ function App() {
 
     state.enemies.forEach((enemy) => {
       const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x)
-      enemy.x += Math.cos(angle) * enemy.speed * delta
-      enemy.y += Math.sin(angle) * enemy.speed * delta
+      enemy.wobble += delta * 3
+      const sway = Math.sin(enemy.wobble) * 0.35
+      enemy.x += Math.cos(angle + sway) * enemy.speed * delta
+      enemy.y += Math.sin(angle + sway) * enemy.speed * delta
+      enemy.facing = facingFromVector(player.x - enemy.x, player.y - enemy.y, enemy.facing)
+      enemy.moveTimer += delta * 6
+      enemy.hitTimer = Math.max(0, enemy.hitTimer - delta)
 
       if (enemy.type === 'shooter') {
         enemy.shootTimer -= delta
@@ -387,6 +705,7 @@ function App() {
             vx: Math.cos(angle) * bulletSpeed,
             vy: Math.sin(angle) * bulletSpeed,
             radius: 5,
+            ttl: 1.1,
           })
           enemy.shootTimer = randomBetween(1.1, 2)
         }
@@ -399,11 +718,17 @@ function App() {
         const bullet = state.bullets[j]
         if (distance(enemy, bullet) < enemy.radius + bullet.radius) {
           enemy.hp -= 1
+          enemy.hitTimer = 0.3
           state.bullets.splice(j, 1)
           state.particles.push({
             x: bullet.x,
             y: bullet.y,
             ttl: 0.3,
+          })
+          state.hitBursts.push({
+            x: enemy.x,
+            y: enemy.y,
+            ttl: 0.25,
           })
           if (enemy.hp <= 0) {
             state.enemies.splice(i, 1)
@@ -418,7 +743,13 @@ function App() {
       if (distance(bullet, player) < bullet.radius + player.radius && player.invuln <= 0) {
         player.hp -= 1
         player.invuln = 1
+        player.hitTimer = 0.4
         state.enemyBullets.splice(index, 1)
+        state.hitBursts.push({
+          x: player.x,
+          y: player.y,
+          ttl: 0.35,
+        })
       }
     })
 
@@ -426,6 +757,12 @@ function App() {
       if (distance(enemy, player) < enemy.radius + player.radius && player.invuln <= 0) {
         player.hp -= 1
         player.invuln = 1
+        player.hitTimer = 0.4
+        state.hitBursts.push({
+          x: player.x,
+          y: player.y,
+          ttl: 0.35,
+        })
       }
     })
 
@@ -433,6 +770,16 @@ function App() {
       particle.ttl -= delta
     })
     state.particles = state.particles.filter((particle) => particle.ttl > 0)
+
+    state.trails.forEach((trail) => {
+      trail.ttl -= delta
+    })
+    state.trails = state.trails.filter((trail) => trail.ttl > 0)
+
+    state.hitBursts.forEach((burst) => {
+      burst.ttl -= delta
+    })
+    state.hitBursts = state.hitBursts.filter((burst) => burst.ttl > 0)
 
     if (player.hp <= 0) {
       setScene('gameover')
@@ -464,20 +811,21 @@ function App() {
     ctx.fillStyle = gradient
     ctx.fillRect(0, 0, CANVAS_SIZE.width, CANVAS_SIZE.height)
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)'
+    for (let y = 0; y < CANVAS_SIZE.height; y += TILE_SIZE) {
+      for (let x = 0; x < CANVAS_SIZE.width; x += TILE_SIZE) {
+        const variant = (Math.floor(x / TILE_SIZE) + Math.floor(y / TILE_SIZE)) % 3
+        ctx.fillStyle = variant === 0 ? TILE_PALETTE.base : variant === 1 ? TILE_PALETTE.baseAlt : TILE_PALETTE.baseDark
+        ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE)
+        if (variant === 1) {
+          ctx.fillStyle = TILE_PALETTE.accent
+          ctx.fillRect(x + 4, y + 4, TILE_SIZE - 8, TILE_SIZE - 8)
+        }
+      }
+    }
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)'
     ctx.lineWidth = 1
-    for (let x = 40; x < CANVAS_SIZE.width; x += 40) {
-      ctx.beginPath()
-      ctx.moveTo(x, 0)
-      ctx.lineTo(x, CANVAS_SIZE.height)
-      ctx.stroke()
-    }
-    for (let y = 40; y < CANVAS_SIZE.height; y += 40) {
-      ctx.beginPath()
-      ctx.moveTo(0, y)
-      ctx.lineTo(CANVAS_SIZE.width, y)
-      ctx.stroke()
-    }
+    ctx.strokeRect(24, 24, CANVAS_SIZE.width - 48, CANVAS_SIZE.height - 48)
   }
 
   const drawMenuBackdrop = (ctx) => {
@@ -490,19 +838,39 @@ function App() {
 
   const drawObstacles = (ctx) => {
     ROOM_OBSTACLES.forEach((obstacle) => {
-      ctx.fillStyle = '#2a3142'
-      ctx.fillRect(obstacle.x, obstacle.y, obstacle.w, obstacle.h)
-      ctx.fillStyle = '#3b465f'
-      ctx.fillRect(obstacle.x + 6, obstacle.y + 6, obstacle.w - 12, obstacle.h - 12)
+      if (obstacle.type === 'pillar') {
+        ctx.fillStyle = '#30384b'
+        ctx.fillRect(obstacle.x, obstacle.y, obstacle.w, obstacle.h)
+        ctx.fillStyle = '#49506a'
+        ctx.fillRect(obstacle.x + 8, obstacle.y + 8, obstacle.w - 16, obstacle.h - 16)
+        ctx.fillStyle = '#23293a'
+        ctx.fillRect(obstacle.x + 16, obstacle.y + 16, obstacle.w - 32, obstacle.h - 32)
+      } else {
+        ctx.fillStyle = '#2a3142'
+        ctx.fillRect(obstacle.x, obstacle.y, obstacle.w, obstacle.h)
+        ctx.fillStyle = '#3b465f'
+        ctx.fillRect(obstacle.x + 6, obstacle.y + 6, obstacle.w - 12, obstacle.h - 12)
+        ctx.fillStyle = '#1a2234'
+        ctx.fillRect(obstacle.x + 14, obstacle.y + 14, obstacle.w - 28, obstacle.h - 28)
+      }
     })
   }
 
   const drawEntities = (ctx, state) => {
+    state.trails.forEach((trail) => {
+      ctx.fillStyle = trail.color
+      ctx.globalAlpha = Math.min(1, trail.ttl / 0.2)
+      ctx.fillRect(trail.x - 2, trail.y - 2, 4, 4)
+      ctx.globalAlpha = 1
+    })
+
     state.bullets.forEach((bullet) => {
       ctx.fillStyle = '#ffe39a'
       ctx.beginPath()
       ctx.arc(bullet.x, bullet.y, bullet.radius, 0, Math.PI * 2)
       ctx.fill()
+      ctx.fillStyle = 'rgba(255, 227, 154, 0.6)'
+      ctx.fillRect(bullet.x - 6, bullet.y - 1, 12, 2)
     })
 
     state.enemyBullets.forEach((bullet) => {
@@ -510,27 +878,59 @@ function App() {
       ctx.beginPath()
       ctx.arc(bullet.x, bullet.y, bullet.radius, 0, Math.PI * 2)
       ctx.fill()
+      ctx.fillStyle = 'rgba(255, 120, 120, 0.5)'
+      ctx.fillRect(bullet.x - 6, bullet.y - 1, 12, 2)
     })
 
     state.enemies.forEach((enemy) => {
-      ctx.fillStyle = enemy.type === 'shooter' ? '#ff9050' : '#e65f5f'
-      ctx.beginPath()
-      ctx.arc(enemy.x, enemy.y, enemy.radius, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = '#2b1d1d'
-      ctx.fillRect(enemy.x - 6, enemy.y - 2, 4, 4)
-      ctx.fillRect(enemy.x + 2, enemy.y - 2, 4, 4)
+      drawShadow(ctx, enemy.x, enemy.y, enemy.radius)
+      const bob = Math.sin(enemy.moveTimer) * 2
+      const spriteSize = enemy.radius * 2.4
+      const spriteX = enemy.x - spriteSize / 2
+      const spriteY = enemy.y - spriteSize / 2 + bob
+      const palette =
+        enemy.type === 'shooter'
+          ? { primary: '#ff9852', secondary: '#ffe0c2' }
+          : enemy.type === 'brute'
+            ? { primary: '#ff5e6c', secondary: '#ffd1d7' }
+            : enemy.type === 'slime'
+              ? { primary: '#7ce29b', secondary: '#d9ffe7' }
+              : { primary: '#e65f5f', secondary: '#ffd0d0' }
+      const hitPalette =
+        enemy.hitTimer > 0
+          ? { primary: '#ffd3d3', secondary: '#ffffff' }
+          : palette
+      const sprite = getEnemySprite(enemy.facing, enemy.type)
+      drawPixelSprite(ctx, sprite, spriteX, spriteY, spriteSize, hitPalette, enemy.facing === 'left')
+      if (enemy.hitTimer > 0) {
+        ctx.globalAlpha = 0.5
+        ctx.strokeStyle = '#ffffff'
+        ctx.lineWidth = 2
+        ctx.strokeRect(spriteX + 4, spriteY + 4, spriteSize - 8, spriteSize - 8)
+        ctx.globalAlpha = 1
+      }
     })
 
     const player = state.player
-    ctx.fillStyle = player.color
-    ctx.beginPath()
-    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = player.accent
-    ctx.beginPath()
-    ctx.arc(player.x - 4, player.y - 4, 5, 0, Math.PI * 2)
-    ctx.fill()
+    drawShadow(ctx, player.x, player.y, player.radius)
+    const playerBob = Math.sin(player.moveTimer) * 2
+    const playerSpriteSize = player.radius * 2.6
+    const playerSpriteX = player.x - playerSpriteSize / 2
+    const playerSpriteY = player.y - playerSpriteSize / 2 + playerBob
+    const sprite = getPlayerSprite(player.facing, characterIndexRef.current)
+    const basePalette = { primary: player.color, secondary: player.accent }
+    const hitPalette =
+      player.hitTimer > 0 ? { primary: '#ffd5d5', secondary: '#ffffff' } : basePalette
+    const jitter = player.hitTimer > 0 ? Math.sin(player.hitTimer * 50) * 1.5 : 0
+    drawPixelSprite(
+      ctx,
+      sprite,
+      playerSpriteX + jitter,
+      playerSpriteY + jitter,
+      playerSpriteSize,
+      hitPalette,
+      player.facing === 'left',
+    )
 
     if (player.invuln > 0) {
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)'
@@ -543,6 +943,15 @@ function App() {
     state.particles.forEach((particle) => {
       ctx.fillStyle = `rgba(255, 230, 150, ${particle.ttl / 0.3})`
       ctx.fillRect(particle.x - 3, particle.y - 3, 6, 6)
+    })
+
+    state.hitBursts.forEach((burst) => {
+      const alpha = burst.ttl / 0.35
+      ctx.strokeStyle = `rgba(255, 231, 165, ${alpha})`
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.arc(burst.x, burst.y, 16 * (1 - alpha) + 6, 0, Math.PI * 2)
+      ctx.stroke()
     })
   }
 
