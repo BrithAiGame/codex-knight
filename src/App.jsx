@@ -5,6 +5,13 @@ const CANVAS_SIZE = { width: 960, height: 540 }
 const MENU_ITEMS = ['Start', 'Options', 'Credits', 'Exit']
 const PAUSE_ITEMS = ['Resume', 'Restart', 'Quit to Menu']
 const GAMEOVER_ITEMS = ['Retry', 'Quit to Menu']
+const ITEM_BAR = [
+  { name: 'Pistol', effect: 'Basic weapon with steady fire.' },
+  { name: 'Energy Orb', effect: 'Restores energy faster between shots.' },
+  { name: 'Armor Plate', effect: 'Reduces incoming damage slightly.' },
+]
+const ITEM_BAR_HEIGHT =
+  24 + 11 + ITEM_BAR.length * 28 + Math.max(0, ITEM_BAR.length - 1) * 8
 const CHARACTERS = [
   {
     name: 'Knight',
@@ -35,6 +42,11 @@ const ROOM_OBSTACLES = [
 ]
 
 const TILE_SIZE = 24
+const ROOM_DIMENSIONS = { width: CANVAS_SIZE.width, height: CANVAS_SIZE.height }
+const ROOM_GAP = 160
+const CORRIDOR_WIDTH = 120
+const DOOR_SIZE = CORRIDOR_WIDTH
+const WALL_THICKNESS = 18
 const TILE_PALETTE = {
   base: '#121725',
   baseAlt: '#1a2234',
@@ -253,36 +265,341 @@ const PIXEL_SPRITES = {
     '..XX..XX..',
     '...XXXX...',
   ],
+  bossFront: [
+    '..XXXXXXXX..',
+    '.XX..XX..XX.',
+    '.XXXXXXXXXX.',
+    '.XX.XXXX.XX.',
+    '.XX.XXXX.XX.',
+    '.XXXXXXXXXX.',
+    '.XX..XX..XX.',
+    '..XX....XX..',
+  ],
+  bossSide: [
+    '..XXXXXXXX..',
+    '.XX..XX..XX.',
+    '.XXXXXXX...',
+    '.XX.XXXX...',
+    '.XX.XXXX...',
+    '.XXXXXXX...',
+    '.XX..XX....',
+    '..XX.......',
+  ],
+  bossBack: [
+    '..XXXXXXXX..',
+    '.XX..XX..XX.',
+    '.XX.XXXX.XX.',
+    '.XX.XXXX.XX.',
+    '.XX.XXXX.XX.',
+    '.XXXXXXXXXX.',
+    '.XX..XX..XX.',
+    '..XX....XX..',
+  ],
 }
 
-const createGameState = (character) => ({
-  player: {
-    x: CANVAS_SIZE.width / 2,
-    y: CANVAS_SIZE.height / 2,
-    speed: 270,
-    radius: 14,
-    hp: 6,
-    maxHp: 6,
-    energy: 100,
-    maxEnergy: 100,
-    cooldown: 0,
-    invuln: 0,
-    hitTimer: 0,
-    facing: 'down',
-    moveTimer: 0,
-    color: character.color,
-    accent: character.accent,
-  },
-  bullets: [],
-  enemyBullets: [],
-  enemies: [],
-  particles: [],
-  trails: [],
-  hitBursts: [],
-  score: 0,
-  spawnTimer: 0.5,
-  roomSeed: Math.random() * 1000,
-})
+const generateRandomLayout = (level) => {
+  const baseRooms = 7 + level
+  const roomCount = Math.min(12, Math.max(6, Math.floor(baseRooms + randomBetween(0, 4))))
+  const directions = [
+    { key: 'up', dx: 0, dy: -1 },
+    { key: 'down', dx: 0, dy: 1 },
+    { key: 'left', dx: -1, dy: 0 },
+    { key: 'right', dx: 1, dy: 0 },
+  ]
+
+  const rooms = []
+  const posToId = new Map()
+
+  const addRoom = (gx, gy, type = 'normal') => {
+    const id = `R${rooms.length}`
+    rooms.push({ id, type, connections: {}, gx, gy })
+    posToId.set(`${gx},${gy}`, id)
+    return id
+  }
+
+  const startId = addRoom(0, 0, 'start')
+
+  while (rooms.length < roomCount) {
+    const base = rooms[Math.floor(Math.random() * rooms.length)]
+    const dir = directions[Math.floor(Math.random() * directions.length)]
+    const nx = base.gx + dir.dx
+    const ny = base.gy + dir.dy
+    const key = `${nx},${ny}`
+    if (!posToId.has(key)) {
+      addRoom(nx, ny)
+    }
+  }
+
+  const getIdAt = (gx, gy) => posToId.get(`${gx},${gy}`)
+  rooms.forEach((room) => {
+    directions.forEach((dir) => {
+      const neighbor = getIdAt(room.gx + dir.dx, room.gy + dir.dy)
+      if (neighbor) {
+        room.connections[dir.key] = neighbor
+      }
+    })
+  })
+
+  let bossId = startId
+  let maxDist = -1
+  rooms.forEach((room) => {
+    const dist = Math.abs(room.gx) + Math.abs(room.gy)
+    if (dist > maxDist) {
+      maxDist = dist
+      bossId = room.id
+    }
+  })
+  rooms.forEach((room) => {
+    if (room.id === bossId) room.type = 'boss'
+  })
+
+  return { start: startId, boss: bossId, rooms }
+}
+
+const createEnemyAt = (type, x, y) => {
+  if (type === 'boss') {
+    return {
+      x,
+      y,
+      radius: 30,
+      speed: 50,
+      hp: 32,
+      type: 'boss',
+      shootTimer: randomBetween(0.6, 1.1),
+      wobble: randomBetween(0, Math.PI * 2),
+      facing: 'down',
+      moveTimer: 0,
+      hitTimer: 0,
+    }
+  }
+  const base = spawnEnemy()
+  return { ...base, x, y }
+}
+
+const spawnRoomEnemies = (roomType, rect) => {
+  if (roomType === 'start') return []
+  if (roomType === 'boss') {
+    return [createEnemyAt('boss', rect.x + rect.w / 2, rect.y + rect.h / 2 - 60)]
+  }
+  const count = Math.floor(randomBetween(4, 7))
+  const enemies = []
+  for (let i = 0; i < count; i += 1) {
+    enemies.push(
+      createEnemyAt(
+        'normal',
+        randomBetween(rect.x + 140, rect.x + rect.w - 140),
+        randomBetween(rect.y + 140, rect.y + rect.h - 140),
+      ),
+    )
+  }
+  return enemies
+}
+
+const buildRoomWalls = (rect, connections) => {
+  const walls = []
+  const halfDoor = DOOR_SIZE / 2
+  const topY = rect.y
+  const bottomY = rect.y + rect.h - WALL_THICKNESS
+  const leftX = rect.x
+  const rightX = rect.x + rect.w - WALL_THICKNESS
+
+  if (connections.up) {
+    const gapLeft = rect.x + rect.w / 2 - halfDoor
+    const gapRight = rect.x + rect.w / 2 + halfDoor
+    walls.push({ x: leftX, y: topY, w: gapLeft - leftX, h: WALL_THICKNESS })
+    walls.push({ x: gapRight, y: topY, w: rect.x + rect.w - gapRight, h: WALL_THICKNESS })
+  } else {
+    walls.push({ x: leftX, y: topY, w: rect.w, h: WALL_THICKNESS })
+  }
+
+  if (connections.down) {
+    const gapLeft = rect.x + rect.w / 2 - halfDoor
+    const gapRight = rect.x + rect.w / 2 + halfDoor
+    walls.push({ x: leftX, y: bottomY, w: gapLeft - leftX, h: WALL_THICKNESS })
+    walls.push({ x: gapRight, y: bottomY, w: rect.x + rect.w - gapRight, h: WALL_THICKNESS })
+  } else {
+    walls.push({ x: leftX, y: bottomY, w: rect.w, h: WALL_THICKNESS })
+  }
+
+  if (connections.left) {
+    const gapTop = rect.y + rect.h / 2 - halfDoor
+    const gapBottom = rect.y + rect.h / 2 + halfDoor
+    walls.push({ x: leftX, y: rect.y, w: WALL_THICKNESS, h: gapTop - rect.y })
+    walls.push({ x: leftX, y: gapBottom, w: WALL_THICKNESS, h: rect.y + rect.h - gapBottom })
+  } else {
+    walls.push({ x: leftX, y: rect.y, w: WALL_THICKNESS, h: rect.h })
+  }
+
+  if (connections.right) {
+    const gapTop = rect.y + rect.h / 2 - halfDoor
+    const gapBottom = rect.y + rect.h / 2 + halfDoor
+    walls.push({ x: rightX, y: rect.y, w: WALL_THICKNESS, h: gapTop - rect.y })
+    walls.push({ x: rightX, y: gapBottom, w: WALL_THICKNESS, h: rect.y + rect.h - gapBottom })
+  } else {
+    walls.push({ x: rightX, y: rect.y, w: WALL_THICKNESS, h: rect.h })
+  }
+
+  return walls.filter((wall) => wall.w > 0 && wall.h > 0)
+}
+
+const buildCorridorWalls = (corridor) => {
+  const walls = []
+  if (corridor.orientation === 'horizontal') {
+    walls.push({
+      x: corridor.x,
+      y: corridor.y - WALL_THICKNESS,
+      w: corridor.w,
+      h: WALL_THICKNESS,
+    })
+    walls.push({
+      x: corridor.x,
+      y: corridor.y + corridor.h,
+      w: corridor.w,
+      h: WALL_THICKNESS,
+    })
+  } else {
+    walls.push({
+      x: corridor.x - WALL_THICKNESS,
+      y: corridor.y,
+      w: WALL_THICKNESS,
+      h: corridor.h,
+    })
+    walls.push({
+      x: corridor.x + corridor.w,
+      y: corridor.y,
+      w: WALL_THICKNESS,
+      h: corridor.h,
+    })
+  }
+  return walls
+}
+
+const buildFloor = (level) => {
+  const layout = generateRandomLayout(level)
+  const rooms = {}
+
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+
+  const corridors = []
+  const corridorWalls = []
+
+  layout.rooms.forEach((room) => {
+    const grid = { gx: room.gx, gy: room.gy }
+    const rect = {
+      x: grid.gx * (ROOM_DIMENSIONS.width + ROOM_GAP),
+      y: grid.gy * (ROOM_DIMENSIONS.height + ROOM_GAP),
+      w: ROOM_DIMENSIONS.width,
+      h: ROOM_DIMENSIONS.height,
+    }
+    minX = Math.min(minX, rect.x)
+    minY = Math.min(minY, rect.y)
+    maxX = Math.max(maxX, rect.x + rect.w)
+    maxY = Math.max(maxY, rect.y + rect.h)
+
+    rooms[room.id] = {
+      ...room,
+      grid,
+      rect,
+      obstacles: ROOM_OBSTACLES.map((obstacle) => ({
+        ...obstacle,
+        x: rect.x + obstacle.x,
+        y: rect.y + obstacle.y,
+      })),
+      walls: buildRoomWalls(rect, room.connections),
+      enemies: spawnRoomEnemies(room.type, rect),
+      portalActive: false,
+      portal: { x: rect.x + rect.w / 2, y: rect.y + 36 },
+      active: false,
+    }
+  })
+
+  layout.rooms.forEach((room) => {
+    const rect = rooms[room.id].rect
+    if (room.connections.right) {
+      const next = rooms[room.connections.right]
+      if (next && next.rect.x > rect.x) {
+        const corridor = {
+          orientation: 'horizontal',
+          x: rect.x + rect.w,
+          y: rect.y + rect.h / 2 - CORRIDOR_WIDTH / 2,
+          w: next.rect.x - (rect.x + rect.w),
+          h: CORRIDOR_WIDTH,
+        }
+        corridors.push(corridor)
+        corridorWalls.push(...buildCorridorWalls(corridor))
+      }
+    }
+    if (room.connections.down) {
+      const next = rooms[room.connections.down]
+      if (next && next.rect.y > rect.y) {
+        const corridor = {
+          orientation: 'vertical',
+          x: rect.x + rect.w / 2 - CORRIDOR_WIDTH / 2,
+          y: rect.y + rect.h,
+          w: CORRIDOR_WIDTH,
+          h: next.rect.y - (rect.y + rect.h),
+        }
+        corridors.push(corridor)
+        corridorWalls.push(...buildCorridorWalls(corridor))
+      }
+    }
+  })
+
+  const padding = 120
+  return {
+    rooms,
+    startRoomId: layout.start,
+    bossRoomId: layout.boss,
+    corridors,
+    corridorWalls,
+    bounds: {
+      minX: minX - padding,
+      minY: minY - padding,
+      maxX: maxX + padding,
+      maxY: maxY + padding,
+    },
+  }
+}
+
+const createGameState = (character) => {
+  const floor = buildFloor(0)
+  const startRoom = floor.rooms[floor.startRoomId]
+  return {
+    player: {
+      x: startRoom.rect.x + startRoom.rect.w / 2,
+      y: startRoom.rect.y + startRoom.rect.h / 2,
+      speed: 270,
+      radius: 14,
+      hp: 6,
+      maxHp: 6,
+      energy: 100,
+      maxEnergy: 100,
+      cooldown: 0,
+      invuln: 0,
+      hitTimer: 0,
+      facing: 'down',
+      moveTimer: 0,
+      color: character.color,
+      accent: character.accent,
+    },
+    bullets: [],
+    enemyBullets: [],
+    particles: [],
+    trails: [],
+    hitBursts: [],
+    score: 0,
+    roomSeed: Math.random() * 1000,
+    rooms: floor.rooms,
+    floorIndex: 0,
+    bossRoomId: floor.bossRoomId,
+    corridors: floor.corridors,
+    corridorWalls: floor.corridorWalls,
+    worldBounds: floor.bounds,
+  }
+}
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max)
 
@@ -379,7 +696,15 @@ const getPlayerSprite = (facing, characterIndex) => {
 
 const getEnemySprite = (facing, type) => {
   const base =
-    type === 'brute' ? 'brute' : type === 'slime' ? 'slime' : type === 'shooter' ? 'shooter' : 'runner'
+    type === 'boss'
+      ? 'boss'
+      : type === 'brute'
+        ? 'brute'
+        : type === 'slime'
+          ? 'slime'
+          : type === 'shooter'
+            ? 'shooter'
+            : 'runner'
   if (facing === 'up') return PIXEL_SPRITES[`${base}Back`]
   if (facing === 'down') return PIXEL_SPRITES[`${base}Front`]
   return PIXEL_SPRITES[`${base}Side`]
@@ -401,10 +726,14 @@ function App() {
   const menuIndexRef = useRef(0)
   const pauseIndexRef = useRef(0)
   const characterIndexRef = useRef(0)
+  const portalIndexRef = useRef(0)
+  const portalMenuRef = useRef(false)
   const [scene, setScene] = useState('menu')
   const [menuIndex, setMenuIndex] = useState(0)
   const [pauseIndex, setPauseIndex] = useState(0)
   const [characterIndex, setCharacterIndex] = useState(0)
+  const [portalIndex, setPortalIndex] = useState(0)
+  const [portalMenuOpen, setPortalMenuOpen] = useState(false)
 
   useEffect(() => {
     sceneRef.current = scene
@@ -422,8 +751,18 @@ function App() {
     characterIndexRef.current = characterIndex
   }, [characterIndex])
 
+  useEffect(() => {
+    portalIndexRef.current = portalIndex
+  }, [portalIndex])
+
+  useEffect(() => {
+    portalMenuRef.current = portalMenuOpen
+  }, [portalMenuOpen])
+
   const startGame = () => {
     gameRef.current = createGameState(CHARACTERS[characterIndexRef.current])
+    setPortalMenuOpen(false)
+    setPortalIndex(0)
     setScene('playing')
   }
 
@@ -444,6 +783,30 @@ function App() {
       }
 
       if (currentScene === 'playing') {
+        if (portalMenuRef.current) {
+          if (event.repeat) return
+          if (key === 'ArrowUp' || key === 'ArrowLeft') {
+            setPortalIndex((prev) => (prev - 1 + 2) % 2)
+            return
+          }
+          if (key === 'ArrowDown' || key === 'ArrowRight') {
+            setPortalIndex((prev) => (prev + 1) % 2)
+            return
+          }
+          if (key === 'Enter') {
+            const selection = portalIndexRef.current
+            if (selection === 0) {
+              advanceFloor()
+            }
+            if (selection === 1) {
+              setPortalMenuOpen(false)
+            }
+          }
+          if (key === 'Escape') {
+            setPortalMenuOpen(false)
+          }
+          return
+        }
         if (key === 'Escape') {
           setScene('paused')
           setPauseIndex(0)
@@ -553,6 +916,36 @@ function App() {
     }
   }, [])
 
+  const advanceFloor = () => {
+    const state = gameRef.current
+    const nextFloorIndex = state.floorIndex + 1
+    const nextFloor = buildFloor(nextFloorIndex)
+    const startRoom = nextFloor.rooms[nextFloor.startRoomId]
+    gameRef.current = {
+      ...state,
+      bullets: [],
+      enemyBullets: [],
+      particles: [],
+      trails: [],
+      hitBursts: [],
+      rooms: nextFloor.rooms,
+      floorIndex: nextFloorIndex,
+      bossRoomId: nextFloor.bossRoomId,
+      corridors: nextFloor.corridors,
+      corridorWalls: nextFloor.corridorWalls,
+      worldBounds: nextFloor.bounds,
+      player: {
+        ...state.player,
+        x: startRoom.rect.x + startRoom.rect.w / 2,
+        y: startRoom.rect.y + startRoom.rect.h / 2,
+        energy: state.player.maxEnergy,
+        hp: state.player.maxHp,
+      },
+    }
+    setPortalMenuOpen(false)
+    setPortalIndex(0)
+  }
+
   useEffect(() => {
     const canvas = canvasRef.current
     const context = canvas.getContext('2d')
@@ -578,6 +971,24 @@ function App() {
     const state = gameRef.current
     const player = state.player
     const input = inputRef.current
+    const bossRoom = state.rooms[state.bossRoomId]
+
+    if (bossRoom.portalActive) {
+      const portalDistance = distance(player, bossRoom.portal)
+      if (portalDistance < 42 && !portalMenuRef.current) {
+        setPortalMenuOpen(true)
+      }
+      if (portalDistance >= 52 && portalMenuRef.current) {
+        setPortalMenuOpen(false)
+      }
+    }
+
+    if (portalMenuRef.current) {
+      player.cooldown = Math.max(0, player.cooldown - delta)
+      player.invuln = Math.max(0, player.invuln - delta)
+      player.hitTimer = Math.max(0, player.hitTimer - delta)
+      return
+    }
 
     player.invuln = Math.max(0, player.invuln - delta)
     player.cooldown = Math.max(0, player.cooldown - delta)
@@ -606,10 +1017,14 @@ function App() {
       }
     }
 
-    player.x = clamp(player.x, 40, CANVAS_SIZE.width - 40)
-    player.y = clamp(player.y, 40, CANVAS_SIZE.height - 40)
+    player.x = clamp(player.x, state.worldBounds.minX, state.worldBounds.maxX)
+    player.y = clamp(player.y, state.worldBounds.minY, state.worldBounds.maxY)
 
-    ROOM_OBSTACLES.forEach((obstacle) => resolveObstacleCollision(player, obstacle))
+    Object.values(state.rooms).forEach((room) => {
+      room.obstacles.forEach((obstacle) => resolveObstacleCollision(player, obstacle))
+      room.walls.forEach((wall) => resolveObstacleCollision(player, wall))
+    })
+    state.corridorWalls.forEach((wall) => resolveObstacleCollision(player, wall))
 
     const shootDirection = (() => {
       if (input.keys.has('ArrowUp')) return { x: 0, y: -1 }
@@ -664,30 +1079,34 @@ function App() {
 
     state.bullets = state.bullets.filter(
       (bullet) =>
-        bullet.x > 0 &&
-        bullet.x < CANVAS_SIZE.width &&
-        bullet.y > 0 &&
-        bullet.y < CANVAS_SIZE.height &&
+        bullet.x > state.worldBounds.minX &&
+        bullet.x < state.worldBounds.maxX &&
+        bullet.y > state.worldBounds.minY &&
+        bullet.y < state.worldBounds.maxY &&
         bullet.ttl > 0,
     )
     state.enemyBullets = state.enemyBullets.filter(
       (bullet) =>
-        bullet.x > 0 &&
-        bullet.x < CANVAS_SIZE.width &&
-        bullet.y > 0 &&
-        bullet.y < CANVAS_SIZE.height &&
+        bullet.x > state.worldBounds.minX &&
+        bullet.x < state.worldBounds.maxX &&
+        bullet.y > state.worldBounds.minY &&
+        bullet.y < state.worldBounds.maxY &&
         bullet.ttl > 0,
     )
 
-    state.spawnTimer -= delta
-    if (state.spawnTimer <= 0 && state.enemies.length < 12) {
-      state.enemies.push(spawnEnemy())
-      state.spawnTimer = randomBetween(0.6, 1.5)
-    }
+    Object.values(state.rooms).forEach((room) => {
+      const activeMargin = 120
+      const withinX =
+        player.x > room.rect.x - activeMargin && player.x < room.rect.x + room.rect.w + activeMargin
+      const withinY =
+        player.y > room.rect.y - activeMargin && player.y < room.rect.y + room.rect.h + activeMargin
+      room.active = withinX && withinY
 
-    state.enemies.forEach((enemy) => {
-      const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x)
-      enemy.wobble += delta * 3
+      if (!room.active) return
+
+      room.enemies.forEach((enemy) => {
+        const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x)
+        enemy.wobble += delta * 3
       const sway = Math.sin(enemy.wobble) * 0.35
       enemy.x += Math.cos(angle + sway) * enemy.speed * delta
       enemy.y += Math.sin(angle + sway) * enemy.speed * delta
@@ -710,34 +1129,58 @@ function App() {
           enemy.shootTimer = randomBetween(1.1, 2)
         }
       }
-    })
 
-    for (let i = state.enemies.length - 1; i >= 0; i -= 1) {
-      const enemy = state.enemies[i]
-      for (let j = state.bullets.length - 1; j >= 0; j -= 1) {
-        const bullet = state.bullets[j]
-        if (distance(enemy, bullet) < enemy.radius + bullet.radius) {
-          enemy.hp -= 1
-          enemy.hitTimer = 0.3
-          state.bullets.splice(j, 1)
-          state.particles.push({
-            x: bullet.x,
-            y: bullet.y,
-            ttl: 0.3,
-          })
-          state.hitBursts.push({
-            x: enemy.x,
-            y: enemy.y,
-            ttl: 0.25,
-          })
-          if (enemy.hp <= 0) {
-            state.enemies.splice(i, 1)
-            state.score += 1
+      if (enemy.type === 'boss') {
+        enemy.shootTimer -= delta
+        if (enemy.shootTimer <= 0) {
+          const bulletSpeed = 180
+          const spreadCount = 6
+          for (let i = 0; i < spreadCount; i += 1) {
+            const offset = (Math.PI * 2 * i) / spreadCount
+            state.enemyBullets.push({
+              x: enemy.x,
+              y: enemy.y,
+              vx: Math.cos(offset) * bulletSpeed,
+              vy: Math.sin(offset) * bulletSpeed,
+              radius: 6,
+              ttl: 1.3,
+            })
           }
-          break
+          enemy.shootTimer = randomBetween(1.2, 1.8)
         }
       }
-    }
+      })
+    })
+
+    Object.values(state.rooms).forEach((room) => {
+      if (!room.active) return
+      for (let i = room.enemies.length - 1; i >= 0; i -= 1) {
+        const enemy = room.enemies[i]
+        for (let j = state.bullets.length - 1; j >= 0; j -= 1) {
+          const bullet = state.bullets[j]
+          if (distance(enemy, bullet) < enemy.radius + bullet.radius) {
+            enemy.hp -= 1
+            enemy.hitTimer = 0.3
+            state.bullets.splice(j, 1)
+            state.particles.push({
+              x: bullet.x,
+              y: bullet.y,
+              ttl: 0.3,
+            })
+            state.hitBursts.push({
+              x: enemy.x,
+              y: enemy.y,
+              ttl: 0.25,
+            })
+            if (enemy.hp <= 0) {
+              room.enemies.splice(i, 1)
+              state.score += 1
+            }
+            break
+          }
+        }
+      }
+    })
 
     state.enemyBullets.forEach((bullet, index) => {
       if (distance(bullet, player) < bullet.radius + player.radius && player.invuln <= 0) {
@@ -753,17 +1196,20 @@ function App() {
       }
     })
 
-    state.enemies.forEach((enemy) => {
-      if (distance(enemy, player) < enemy.radius + player.radius && player.invuln <= 0) {
-        player.hp -= 1
-        player.invuln = 1
-        player.hitTimer = 0.4
-        state.hitBursts.push({
-          x: player.x,
-          y: player.y,
-          ttl: 0.35,
-        })
-      }
+    Object.values(state.rooms).forEach((room) => {
+      if (!room.active) return
+      room.enemies.forEach((enemy) => {
+        if (distance(enemy, player) < enemy.radius + player.radius && player.invuln <= 0) {
+          player.hp -= 1
+          player.invuln = 1
+          player.hitTimer = 0.4
+          state.hitBursts.push({
+            x: player.x,
+            y: player.y,
+            ttl: 0.35,
+          })
+        }
+      })
     })
 
     state.particles.forEach((particle) => {
@@ -781,6 +1227,13 @@ function App() {
     })
     state.hitBursts = state.hitBursts.filter((burst) => burst.ttl > 0)
 
+    if (!bossRoom.portalActive) {
+      const bossAlive = bossRoom.enemies.some((enemy) => enemy.type === 'boss')
+      if (!bossAlive) {
+        bossRoom.portalActive = true
+      }
+    }
+
     if (player.hp <= 0) {
       setScene('gameover')
       setPauseIndex(0)
@@ -789,32 +1242,60 @@ function App() {
 
   const renderGame = (ctx) => {
     ctx.clearRect(0, 0, CANVAS_SIZE.width, CANVAS_SIZE.height)
-    drawRoom(ctx)
+    const state = gameRef.current
+    const camera = {
+      x: state.player.x - CANVAS_SIZE.width / 2,
+      y: state.player.y - CANVAS_SIZE.height / 2,
+    }
+    drawBackground(ctx)
+    ctx.save()
+    ctx.translate(-camera.x, -camera.y)
+    drawWorld(ctx, state)
 
     const currentScene = sceneRef.current
     if (currentScene === 'playing' || currentScene === 'paused' || currentScene === 'gameover') {
-      const state = gameRef.current
-      drawObstacles(ctx)
+      drawObstacles(ctx, state)
       drawEntities(ctx, state)
+      ctx.restore()
       drawUI(ctx, state)
       if (currentScene === 'paused') drawPauseOverlay(ctx)
       if (currentScene === 'gameover') drawGameOverOverlay(ctx, state)
     } else {
+      ctx.restore()
       drawMenuBackdrop(ctx)
     }
   }
 
-  const drawRoom = (ctx) => {
+  const drawBackground = (ctx) => {
     const gradient = ctx.createLinearGradient(0, 0, 0, CANVAS_SIZE.height)
     gradient.addColorStop(0, '#151923')
     gradient.addColorStop(1, '#0d111a')
     ctx.fillStyle = gradient
     ctx.fillRect(0, 0, CANVAS_SIZE.width, CANVAS_SIZE.height)
+  }
 
-    for (let y = 0; y < CANVAS_SIZE.height; y += TILE_SIZE) {
-      for (let x = 0; x < CANVAS_SIZE.width; x += TILE_SIZE) {
+  const drawWorld = (ctx, state) => {
+    state.corridors.forEach((corridor) => {
+      ctx.fillStyle = '#151c2a'
+      ctx.fillRect(corridor.x, corridor.y, corridor.w, corridor.h)
+      ctx.strokeStyle = 'rgba(255,255,255,0.05)'
+      ctx.strokeRect(corridor.x, corridor.y, corridor.w, corridor.h)
+    })
+    Object.values(state.rooms).forEach((room) => {
+      drawRoom(ctx, room)
+      drawWalls(ctx, room.walls)
+      drawDoors(ctx, room)
+    })
+    drawWalls(ctx, state.corridorWalls)
+  }
+
+  const drawRoom = (ctx, room) => {
+    const { rect } = room
+    for (let y = rect.y; y < rect.y + rect.h; y += TILE_SIZE) {
+      for (let x = rect.x; x < rect.x + rect.w; x += TILE_SIZE) {
         const variant = (Math.floor(x / TILE_SIZE) + Math.floor(y / TILE_SIZE)) % 3
-        ctx.fillStyle = variant === 0 ? TILE_PALETTE.base : variant === 1 ? TILE_PALETTE.baseAlt : TILE_PALETTE.baseDark
+        ctx.fillStyle =
+          variant === 0 ? TILE_PALETTE.base : variant === 1 ? TILE_PALETTE.baseAlt : TILE_PALETTE.baseDark
         ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE)
         if (variant === 1) {
           ctx.fillStyle = TILE_PALETTE.accent
@@ -823,9 +1304,52 @@ function App() {
       }
     }
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)'
-    ctx.lineWidth = 1
-    ctx.strokeRect(24, 24, CANVAS_SIZE.width - 48, CANVAS_SIZE.height - 48)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)'
+    ctx.lineWidth = 2
+    ctx.strokeRect(rect.x + 12, rect.y + 12, rect.w - 24, rect.h - 24)
+  }
+
+  const drawWalls = (ctx, walls) => {
+    ctx.fillStyle = '#0c111b'
+    walls.forEach((wall) => {
+      ctx.fillRect(wall.x, wall.y, wall.w, wall.h)
+    })
+  }
+
+  const drawDoors = (ctx, room) => {
+    ctx.fillStyle = '#2b364a'
+    if (room.connections.up) {
+      ctx.fillRect(
+        room.rect.x + room.rect.w / 2 - DOOR_SIZE / 2,
+        room.rect.y + 8,
+        DOOR_SIZE,
+        16,
+      )
+    }
+    if (room.connections.down) {
+      ctx.fillRect(
+        room.rect.x + room.rect.w / 2 - DOOR_SIZE / 2,
+        room.rect.y + room.rect.h - 24,
+        DOOR_SIZE,
+        16,
+      )
+    }
+    if (room.connections.left) {
+      ctx.fillRect(
+        room.rect.x + 8,
+        room.rect.y + room.rect.h / 2 - DOOR_SIZE / 2,
+        16,
+        DOOR_SIZE,
+      )
+    }
+    if (room.connections.right) {
+      ctx.fillRect(
+        room.rect.x + room.rect.w - 24,
+        room.rect.y + room.rect.h / 2 - DOOR_SIZE / 2,
+        16,
+        DOOR_SIZE,
+      )
+    }
   }
 
   const drawMenuBackdrop = (ctx) => {
@@ -836,8 +1360,9 @@ function App() {
     ctx.restore()
   }
 
-  const drawObstacles = (ctx) => {
-    ROOM_OBSTACLES.forEach((obstacle) => {
+  const drawObstacles = (ctx, state) => {
+    Object.values(state.rooms).forEach((room) => {
+      room.obstacles.forEach((obstacle) => {
       if (obstacle.type === 'pillar') {
         ctx.fillStyle = '#30384b'
         ctx.fillRect(obstacle.x, obstacle.y, obstacle.w, obstacle.h)
@@ -853,6 +1378,7 @@ function App() {
         ctx.fillStyle = '#1a2234'
         ctx.fillRect(obstacle.x + 14, obstacle.y + 14, obstacle.w - 28, obstacle.h - 28)
       }
+      })
     })
   }
 
@@ -882,10 +1408,11 @@ function App() {
       ctx.fillRect(bullet.x - 6, bullet.y - 1, 12, 2)
     })
 
-    state.enemies.forEach((enemy) => {
+    Object.values(state.rooms).forEach((room) => {
+      room.enemies.forEach((enemy) => {
       drawShadow(ctx, enemy.x, enemy.y, enemy.radius)
       const bob = Math.sin(enemy.moveTimer) * 2
-      const spriteSize = enemy.radius * 2.4
+      const spriteSize = enemy.type === 'boss' ? enemy.radius * 2.6 : enemy.radius * 2.4
       const spriteX = enemy.x - spriteSize / 2
       const spriteY = enemy.y - spriteSize / 2 + bob
       const palette =
@@ -895,6 +1422,8 @@ function App() {
             ? { primary: '#ff5e6c', secondary: '#ffd1d7' }
             : enemy.type === 'slime'
               ? { primary: '#7ce29b', secondary: '#d9ffe7' }
+              : enemy.type === 'boss'
+                ? { primary: '#b06bff', secondary: '#f0d6ff' }
               : { primary: '#e65f5f', secondary: '#ffd0d0' }
       const hitPalette =
         enemy.hitTimer > 0
@@ -909,6 +1438,7 @@ function App() {
         ctx.strokeRect(spriteX + 4, spriteY + 4, spriteSize - 8, spriteSize - 8)
         ctx.globalAlpha = 1
       }
+      })
     })
 
     const player = state.player
@@ -953,6 +1483,20 @@ function App() {
       ctx.arc(burst.x, burst.y, 16 * (1 - alpha) + 6, 0, Math.PI * 2)
       ctx.stroke()
     })
+
+    const bossRoom = state.rooms[state.bossRoomId]
+    if (bossRoom.portalActive) {
+      const pulse = 0.7 + Math.sin(performance.now() / 200) * 0.2
+      ctx.fillStyle = `rgba(138, 212, 255, ${pulse})`
+      ctx.beginPath()
+      ctx.arc(bossRoom.portal.x, bossRoom.portal.y, 18, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.arc(bossRoom.portal.x, bossRoom.portal.y, 26, 0, Math.PI * 2)
+      ctx.stroke()
+    }
   }
 
   const drawUI = (ctx, state) => {
@@ -979,15 +1523,77 @@ function App() {
     ctx.fillStyle = '#d8e3ff'
     ctx.font = '12px "Press Start 2P", sans-serif'
     ctx.fillText(`Score ${state.score}`, 24, 100)
+    ctx.fillText(`Floor ${state.floorIndex + 1}`, 24, 116)
 
-    ctx.fillStyle = '#0f141d'
-    ctx.fillRect(CANVAS_SIZE.width - 190, 20, 170, 64)
-    ctx.fillStyle = '#2b3140'
-    ctx.fillRect(CANVAS_SIZE.width - 186, 24, 162, 56)
-    ctx.fillStyle = '#d8e3ff'
-    ctx.fillText('Weapon', CANVAS_SIZE.width - 176, 50)
-    ctx.fillStyle = '#ffe39a'
-    ctx.fillText('Pistol', CANVAS_SIZE.width - 176, 70)
+    drawMinimap(ctx, state)
+  }
+
+  const drawMinimap = (ctx, state) => {
+    const mapWidth = 150
+    const mapHeight = 120
+    const mapX = CANVAS_SIZE.width - mapWidth - 24
+    const mapY = 20 + ITEM_BAR_HEIGHT + 16
+
+    ctx.fillStyle = 'rgba(10, 14, 22, 0.85)'
+    ctx.fillRect(mapX, mapY, mapWidth, mapHeight)
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)'
+    ctx.strokeRect(mapX, mapY, mapWidth, mapHeight)
+
+    const rooms = Object.values(state.rooms)
+    const minGX = Math.min(...rooms.map((room) => room.grid.gx))
+    const maxGX = Math.max(...rooms.map((room) => room.grid.gx))
+    const minGY = Math.min(...rooms.map((room) => room.grid.gy))
+    const maxGY = Math.max(...rooms.map((room) => room.grid.gy))
+
+    const spanX = Math.max(1, maxGX - minGX + 1)
+    const spanY = Math.max(1, maxGY - minGY + 1)
+    const cellSize = Math.min(mapWidth / spanX, mapHeight / spanY) * 0.7
+    const paddingX = (mapWidth - spanX * cellSize) / 2
+    const paddingY = (mapHeight - spanY * cellSize) / 2
+
+    const currentRoom = rooms.find(
+      (room) =>
+        state.player.x >= room.rect.x &&
+        state.player.x <= room.rect.x + room.rect.w &&
+        state.player.y >= room.rect.y &&
+        state.player.y <= room.rect.y + room.rect.h,
+    )
+
+    rooms.forEach((room) => {
+      const cx = mapX + paddingX + (room.grid.gx - minGX) * cellSize
+      const cy = mapY + paddingY + (room.grid.gy - minGY) * cellSize
+      ctx.fillStyle = room.type === 'boss' ? '#b06bff' : '#394057'
+      ctx.fillRect(cx, cy, cellSize, cellSize)
+      ctx.strokeStyle = 'rgba(255,255,255,0.15)'
+      ctx.strokeRect(cx, cy, cellSize, cellSize)
+    })
+
+    rooms.forEach((room) => {
+      const cx = mapX + paddingX + (room.grid.gx - minGX) * cellSize + cellSize / 2
+      const cy = mapY + paddingY + (room.grid.gy - minGY) * cellSize + cellSize / 2
+      Object.entries(room.connections).forEach(([direction, target]) => {
+        const targetRoom = state.rooms[target]
+        if (!targetRoom) return
+        const tx =
+          mapX + paddingX + (targetRoom.grid.gx - minGX) * cellSize + cellSize / 2
+        const ty =
+          mapY + paddingY + (targetRoom.grid.gy - minGY) * cellSize + cellSize / 2
+        ctx.strokeStyle = 'rgba(200, 210, 255, 0.35)'
+        ctx.beginPath()
+        ctx.moveTo(cx, cy)
+        ctx.lineTo(tx, ty)
+        ctx.stroke()
+      })
+    })
+
+    if (currentRoom) {
+      const cx = mapX + paddingX + (currentRoom.grid.gx - minGX) * cellSize
+      const cy = mapY + paddingY + (currentRoom.grid.gy - minGY) * cellSize
+      ctx.strokeStyle = '#ffe39a'
+      ctx.lineWidth = 2
+      ctx.strokeRect(cx - 2, cy - 2, cellSize + 4, cellSize + 4)
+      ctx.lineWidth = 1
+    }
   }
 
   const drawPauseOverlay = (ctx) => {
@@ -1017,7 +1623,7 @@ function App() {
     return ''
   }, [scene])
 
-  return (
+    return (
     <div className="app">
       <div className="game-shell">
         <canvas
@@ -1026,6 +1632,15 @@ function App() {
           width={CANVAS_SIZE.width}
           height={CANVAS_SIZE.height}
         />
+        <div className="item-bar">
+          <div className="item-title">Items</div>
+          {ITEM_BAR.map((item) => (
+            <div key={item.name} className="item-slot">
+              <span className="item-name">{item.name}</span>
+              <span className="item-tooltip">{item.effect}</span>
+            </div>
+          ))}
+        </div>
         {scene !== 'playing' && (
           <div className="ui-layer">
             <div className="ui-panel">
@@ -1110,6 +1725,27 @@ function App() {
                 ))}
               </div>
               <div className="ui-hint">Arrow Keys: Navigate | Enter: Select | Esc: Resume</div>
+            </div>
+          </div>
+        )}
+        {scene === 'playing' && portalMenuOpen && (
+          <div className="ui-layer">
+            <div className="ui-panel">
+              <div className="ui-header">
+                <h1>Portal Open</h1>
+                <p className="ui-subtitle">Proceed to the next floor?</p>
+              </div>
+              <div className="ui-menu">
+                {['Enter Next Floor', 'Stay Here'].map((item, index) => (
+                  <div
+                    key={item}
+                    className={index === portalIndex ? 'ui-item active' : 'ui-item'}
+                  >
+                    {item}
+                  </div>
+                ))}
+              </div>
+              <div className="ui-hint">Arrow Keys: Navigate | Enter: Select | Esc: Close</div>
             </div>
           </div>
         )}

@@ -33,6 +33,63 @@
   background: #0f121b;
 }
 
+.item-bar {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  width: 200px;
+  padding: 12px 12px 10px;
+  border-radius: 14px;
+  background: rgba(12, 16, 24, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: grid;
+  gap: 8px;
+  font-family: 'Press Start 2P', sans-serif;
+  z-index: 3;
+}
+
+.item-title {
+  font-size: 11px;
+  color: #9bd8ff;
+  text-transform: uppercase;
+}
+
+.item-slot {
+  position: relative;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(28, 34, 48, 0.85);
+  color: #d8e3ff;
+  font-size: 11px;
+  cursor: default;
+}
+
+.item-slot:hover {
+  box-shadow: 0 0 0 1px rgba(255, 227, 154, 0.6);
+  color: #ffffff;
+}
+
+.item-tooltip {
+  position: absolute;
+  right: 210px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 200px;
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(10, 14, 22, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  font-size: 10px;
+  color: #ffe39a;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.item-slot:hover .item-tooltip {
+  opacity: 1;
+}
+
 .ui-layer {
   position: absolute;
   inset: 0;
