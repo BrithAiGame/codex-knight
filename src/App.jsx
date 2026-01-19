@@ -1,6 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import playerSheet from './assets/players/0.png'
+import shiba00 from './assets/enemy/Shiba_Samurai_00.png'
+import shiba01 from './assets/enemy/Shiba_Samurai_01.png'
+import shiba02 from './assets/enemy/Shiba_Samurai_02.png'
+import shiba03 from './assets/enemy/Shiba_Samurai_03.png'
+import shiba04 from './assets/enemy/Shiba_Samurai_04.png'
+import shiba05 from './assets/enemy/Shiba_Samurai_05.png'
+import shiba06 from './assets/enemy/Shiba_Samurai_06.png'
+import shiba07 from './assets/enemy/Shiba_Samurai_07.png'
+import shiba08 from './assets/enemy/Shiba_Samurai_08.png'
+import shiba09 from './assets/enemy/Shiba_Samurai_09.png'
+import shiba10 from './assets/enemy/Shiba_Samurai_10.png'
+import shiba11 from './assets/enemy/Shiba_Samurai_11.png'
+import shiba12 from './assets/enemy/Shiba_Samurai_12.png'
+import shiba13 from './assets/enemy/Shiba_Samurai_13.png'
+import shiba14 from './assets/enemy/Shiba_Samurai_14.png'
+import shiba15 from './assets/enemy/Shiba_Samurai_15.png'
+import spiritBlue from './assets/enemy/Spirit_Blue.png'
 
 const CANVAS_SIZE = { width: 960, height: 540 }
 const MENU_ITEMS = ['Start', 'Options', 'Credits', 'Exit']
@@ -22,6 +39,32 @@ const PLAYER_SHEET = {
     { bx: 1, by: 0 },
     { bx: 2, by: 0 },
   ],
+}
+const ENEMY_SHEETS = {
+  shibaFrames: [
+    shiba00,
+    shiba01,
+    shiba02,
+    shiba03,
+    shiba04,
+    shiba05,
+    shiba06,
+    shiba07,
+    shiba08,
+    shiba09,
+    shiba10,
+    shiba11,
+    shiba12,
+    shiba13,
+    shiba14,
+    shiba15,
+  ],
+  spirit: {
+    src: spiritBlue,
+    tile: 64,
+    cols: 8,
+    rows: 7,
+  },
 }
 const CHARACTERS = [
   {
@@ -739,6 +782,17 @@ const getEnemySprite = (facing, type) => {
   return PIXEL_SPRITES[`${base}Side`]
 }
 
+const getSpiritFrame = (frameIndex) => {
+  const tile = ENEMY_SHEETS.spirit.tile
+  const col = frameIndex % ENEMY_SHEETS.spirit.cols
+  return {
+    sx: col * tile,
+    sy: 0,
+    sw: tile,
+    sh: tile,
+  }
+}
+
 const drawShadow = (ctx, x, y, radius) => {
   ctx.fillStyle = 'rgba(0, 0, 0, 0.35)'
   ctx.beginPath()
@@ -752,6 +806,7 @@ function App() {
   const inputRef = useRef({ keys: new Set(), lastShot: 0 })
   const gameRef = useRef(createGameState(CHARACTERS[0]))
   const playerSheetRef = useRef(null)
+  const enemyAssetsRef = useRef({ shiba: [], spirit: null })
   const sceneRef = useRef('menu')
   const menuIndexRef = useRef(0)
   const pauseIndexRef = useRef(0)
@@ -985,6 +1040,24 @@ function App() {
   }, [])
 
   useEffect(() => {
+    const shibaImages = []
+    ENEMY_SHEETS.shibaFrames.forEach((src, index) => {
+      const image = new Image()
+      image.src = src
+      image.onload = () => {
+        shibaImages[index] = image
+        enemyAssetsRef.current.shiba = shibaImages
+      }
+    })
+    const spirit = new Image()
+    spirit.src = ENEMY_SHEETS.spirit.src
+    spirit.onload = () => {
+      enemyAssetsRef.current.spirit = spirit
+    }
+  }, [])
+
+
+  useEffect(() => {
     const canvas = canvasRef.current
     const context = canvas.getContext('2d')
     let lastTime = performance.now()
@@ -1002,6 +1075,7 @@ function App() {
     animationRef.current = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(animationRef.current)
   }, [])
+
 
   const updateGame = (delta) => {
     if (sceneRef.current !== 'playing') return
@@ -1335,7 +1409,11 @@ function App() {
       for (let x = rect.x; x < rect.x + rect.w; x += TILE_SIZE) {
         const variant = (Math.floor(x / TILE_SIZE) + Math.floor(y / TILE_SIZE)) % 3
         ctx.fillStyle =
-          variant === 0 ? TILE_PALETTE.base : variant === 1 ? TILE_PALETTE.baseAlt : TILE_PALETTE.baseDark
+          variant === 0
+            ? TILE_PALETTE.base
+            : variant === 1
+              ? TILE_PALETTE.baseAlt
+              : TILE_PALETTE.baseDark
         ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE)
         if (variant === 1) {
           ctx.fillStyle = TILE_PALETTE.accent
@@ -1350,8 +1428,8 @@ function App() {
   }
 
   const drawWalls = (ctx, walls) => {
-    ctx.fillStyle = '#0c111b'
     walls.forEach((wall) => {
+      ctx.fillStyle = '#0c111b'
       ctx.fillRect(wall.x, wall.y, wall.w, wall.h)
     })
   }
@@ -1403,21 +1481,21 @@ function App() {
   const drawObstacles = (ctx, state) => {
     Object.values(state.rooms).forEach((room) => {
       room.obstacles.forEach((obstacle) => {
-      if (obstacle.type === 'pillar') {
-        ctx.fillStyle = '#30384b'
-        ctx.fillRect(obstacle.x, obstacle.y, obstacle.w, obstacle.h)
-        ctx.fillStyle = '#49506a'
-        ctx.fillRect(obstacle.x + 8, obstacle.y + 8, obstacle.w - 16, obstacle.h - 16)
-        ctx.fillStyle = '#23293a'
-        ctx.fillRect(obstacle.x + 16, obstacle.y + 16, obstacle.w - 32, obstacle.h - 32)
-      } else {
-        ctx.fillStyle = '#2a3142'
-        ctx.fillRect(obstacle.x, obstacle.y, obstacle.w, obstacle.h)
-        ctx.fillStyle = '#3b465f'
-        ctx.fillRect(obstacle.x + 6, obstacle.y + 6, obstacle.w - 12, obstacle.h - 12)
-        ctx.fillStyle = '#1a2234'
-        ctx.fillRect(obstacle.x + 14, obstacle.y + 14, obstacle.w - 28, obstacle.h - 28)
-      }
+        if (obstacle.type === 'pillar') {
+          ctx.fillStyle = '#30384b'
+          ctx.fillRect(obstacle.x, obstacle.y, obstacle.w, obstacle.h)
+          ctx.fillStyle = '#49506a'
+          ctx.fillRect(obstacle.x + 8, obstacle.y + 8, obstacle.w - 16, obstacle.h - 16)
+          ctx.fillStyle = '#23293a'
+          ctx.fillRect(obstacle.x + 16, obstacle.y + 16, obstacle.w - 32, obstacle.h - 32)
+        } else {
+          ctx.fillStyle = '#2a3142'
+          ctx.fillRect(obstacle.x, obstacle.y, obstacle.w, obstacle.h)
+          ctx.fillStyle = '#3b465f'
+          ctx.fillRect(obstacle.x + 6, obstacle.y + 6, obstacle.w - 12, obstacle.h - 12)
+          ctx.fillStyle = '#1a2234'
+          ctx.fillRect(obstacle.x + 14, obstacle.y + 14, obstacle.w - 28, obstacle.h - 28)
+        }
       })
     })
   }
@@ -1450,34 +1528,75 @@ function App() {
 
     Object.values(state.rooms).forEach((room) => {
       room.enemies.forEach((enemy) => {
-      drawShadow(ctx, enemy.x, enemy.y, enemy.radius)
-      const bob = Math.sin(enemy.moveTimer) * 2
-      const spriteSize = enemy.type === 'boss' ? enemy.radius * 2.6 : enemy.radius * 2.4
-      const spriteX = enemy.x - spriteSize / 2
-      const spriteY = enemy.y - spriteSize / 2 + bob
-      const palette =
-        enemy.type === 'shooter'
-          ? { primary: '#ff9852', secondary: '#ffe0c2' }
-          : enemy.type === 'brute'
-            ? { primary: '#ff5e6c', secondary: '#ffd1d7' }
-            : enemy.type === 'slime'
-              ? { primary: '#7ce29b', secondary: '#d9ffe7' }
-              : enemy.type === 'boss'
-                ? { primary: '#b06bff', secondary: '#f0d6ff' }
-              : { primary: '#e65f5f', secondary: '#ffd0d0' }
-      const hitPalette =
-        enemy.hitTimer > 0
-          ? { primary: '#ffd3d3', secondary: '#ffffff' }
-          : palette
-      const sprite = getEnemySprite(enemy.facing, enemy.type)
-      drawPixelSprite(ctx, sprite, spriteX, spriteY, spriteSize, hitPalette, enemy.facing === 'left')
-      if (enemy.hitTimer > 0) {
-        ctx.globalAlpha = 0.5
-        ctx.strokeStyle = '#ffffff'
-        ctx.lineWidth = 2
-        ctx.strokeRect(spriteX + 4, spriteY + 4, spriteSize - 8, spriteSize - 8)
-        ctx.globalAlpha = 1
-      }
+        drawShadow(ctx, enemy.x, enemy.y, enemy.radius)
+        const bob = Math.sin(enemy.moveTimer) * 2
+        const spriteSize = enemy.type === 'boss' ? enemy.radius * 2.6 : enemy.radius * 2.4
+        const spriteX = enemy.x - spriteSize / 2
+        const spriteY = enemy.y - spriteSize / 2 + bob
+        const shibaFrames = enemyAssetsRef.current.shiba
+        const spiritSheet = enemyAssetsRef.current.spirit
+        const frameIndex = Math.floor(enemy.moveTimer) % ENEMY_SHEETS.shibaFrames.length
+
+        if (enemy.type === 'boss' && spiritSheet) {
+          const spiritFrame = getSpiritFrame(Math.floor(enemy.moveTimer) % ENEMY_SHEETS.spirit.cols)
+          ctx.save()
+          ctx.imageSmoothingEnabled = false
+          if (enemy.hitTimer > 0) ctx.globalAlpha = 0.85
+          ctx.drawImage(
+            spiritSheet,
+            spiritFrame.sx,
+            spiritFrame.sy,
+            spiritFrame.sw,
+            spiritFrame.sh,
+            spriteX,
+            spriteY,
+            spriteSize,
+            spriteSize,
+          )
+          ctx.restore()
+        } else if (shibaFrames.length) {
+          const image = shibaFrames[frameIndex % shibaFrames.length]
+          if (image) {
+            ctx.save()
+            ctx.imageSmoothingEnabled = false
+            if (enemy.hitTimer > 0) ctx.globalAlpha = 0.85
+            ctx.drawImage(image, spriteX, spriteY, spriteSize, spriteSize)
+            ctx.restore()
+          }
+        } else {
+          const palette =
+            enemy.type === 'shooter'
+              ? { primary: '#ff9852', secondary: '#ffe0c2' }
+              : enemy.type === 'brute'
+                ? { primary: '#ff5e6c', secondary: '#ffd1d7' }
+                : enemy.type === 'slime'
+                  ? { primary: '#7ce29b', secondary: '#d9ffe7' }
+                  : enemy.type === 'boss'
+                    ? { primary: '#b06bff', secondary: '#f0d6ff' }
+                  : { primary: '#e65f5f', secondary: '#ffd0d0' }
+          const hitPalette =
+            enemy.hitTimer > 0
+              ? { primary: '#ffd3d3', secondary: '#ffffff' }
+              : palette
+          const sprite = getEnemySprite(enemy.facing, enemy.type)
+          drawPixelSprite(
+            ctx,
+            sprite,
+            spriteX,
+            spriteY,
+            spriteSize,
+            hitPalette,
+            enemy.facing === 'left',
+          )
+        }
+
+        if (enemy.hitTimer > 0) {
+          ctx.globalAlpha = 0.5
+          ctx.strokeStyle = '#ffffff'
+          ctx.lineWidth = 2
+          ctx.strokeRect(spriteX + 4, spriteY + 4, spriteSize - 8, spriteSize - 8)
+          ctx.globalAlpha = 1
+        }
       })
     })
 
