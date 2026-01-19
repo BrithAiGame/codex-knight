@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
+import playerSheet from './assets/players/0.png'
 
 const CANVAS_SIZE = { width: 960, height: 540 }
 const MENU_ITEMS = ['Start', 'Options', 'Credits', 'Exit']
@@ -12,6 +13,16 @@ const ITEM_BAR = [
 ]
 const ITEM_BAR_HEIGHT =
   24 + 11 + ITEM_BAR.length * 28 + Math.max(0, ITEM_BAR.length - 1) * 8
+const PLAYER_SHEET = {
+  tile: 16,
+  frames: 4,
+  gapTiles: 1,
+  blocks: [
+    { bx: 0, by: 0 },
+    { bx: 1, by: 0 },
+    { bx: 2, by: 0 },
+  ],
+}
 const CHARACTERS = [
   {
     name: 'Knight',
@@ -369,6 +380,7 @@ const createEnemyAt = (type, x, y) => {
       wobble: randomBetween(0, Math.PI * 2),
       facing: 'down',
       moveTimer: 0,
+      isMoving: false,
       hitTimer: 0,
     }
   }
@@ -694,6 +706,23 @@ const getPlayerSprite = (facing, characterIndex) => {
   return PIXEL_SPRITES[`${base}Side`]
 }
 
+const getPlayerSheetFrame = (characterIndex, facing, frameIndex) => {
+  const block = PLAYER_SHEET.blocks[characterIndex] || PLAYER_SHEET.blocks[0]
+  const tile = PLAYER_SHEET.tile
+  const blockSize = PLAYER_SHEET.frames * tile
+  const gap = PLAYER_SHEET.gapTiles * tile
+  const startX = gap + block.bx * (blockSize + gap)
+  const startY = gap + block.by * (blockSize + gap)
+  const row =
+    facing === 'down' ? 0 : facing === 'left' ? 1 : facing === 'right' ? 2 : 3
+  return {
+    sx: startX + frameIndex * tile,
+    sy: startY + row * tile,
+    sw: tile,
+    sh: tile,
+  }
+}
+
 const getEnemySprite = (facing, type) => {
   const base =
     type === 'boss'
@@ -722,6 +751,7 @@ function App() {
   const animationRef = useRef(null)
   const inputRef = useRef({ keys: new Set(), lastShot: 0 })
   const gameRef = useRef(createGameState(CHARACTERS[0]))
+  const playerSheetRef = useRef(null)
   const sceneRef = useRef('menu')
   const menuIndexRef = useRef(0)
   const pauseIndexRef = useRef(0)
@@ -947,6 +977,14 @@ function App() {
   }
 
   useEffect(() => {
+    const image = new Image()
+    image.src = playerSheet
+    image.onload = () => {
+      playerSheetRef.current = image
+    }
+  }, [])
+
+  useEffect(() => {
     const canvas = canvasRef.current
     const context = canvas.getContext('2d')
     let lastTime = performance.now()
@@ -1001,7 +1039,9 @@ function App() {
       (input.keys.has('s') || input.keys.has('S') ? 1 : 0) -
       (input.keys.has('w') || input.keys.has('W') ? 1 : 0)
 
-    if (moveX !== 0 || moveY !== 0) {
+    player.isMoving = moveX !== 0 || moveY !== 0
+
+    if (player.isMoving) {
       const length = Math.hypot(moveX, moveY) || 1
       player.x += (moveX / length) * player.speed * delta
       player.y += (moveY / length) * player.speed * delta
@@ -1447,20 +1487,43 @@ function App() {
     const playerSpriteSize = player.radius * 2.6
     const playerSpriteX = player.x - playerSpriteSize / 2
     const playerSpriteY = player.y - playerSpriteSize / 2 + playerBob
-    const sprite = getPlayerSprite(player.facing, characterIndexRef.current)
-    const basePalette = { primary: player.color, secondary: player.accent }
-    const hitPalette =
-      player.hitTimer > 0 ? { primary: '#ffd5d5', secondary: '#ffffff' } : basePalette
     const jitter = player.hitTimer > 0 ? Math.sin(player.hitTimer * 50) * 1.5 : 0
-    drawPixelSprite(
-      ctx,
-      sprite,
-      playerSpriteX + jitter,
-      playerSpriteY + jitter,
-      playerSpriteSize,
-      hitPalette,
-      player.facing === 'left',
-    )
+    const frameIndex = player.isMoving ? Math.floor(player.moveTimer) % PLAYER_SHEET.frames : 0
+    const sheet = playerSheetRef.current
+    if (sheet) {
+      const frame = getPlayerSheetFrame(characterIndexRef.current, player.facing, frameIndex)
+      ctx.save()
+      if (player.hitTimer > 0) {
+        ctx.globalAlpha = 0.85
+      }
+      ctx.imageSmoothingEnabled = false
+      ctx.drawImage(
+        sheet,
+        frame.sx,
+        frame.sy,
+        frame.sw,
+        frame.sh,
+        playerSpriteX + jitter,
+        playerSpriteY + jitter,
+        playerSpriteSize,
+        playerSpriteSize,
+      )
+      ctx.restore()
+    } else {
+      const sprite = getPlayerSprite(player.facing, characterIndexRef.current)
+      const basePalette = { primary: player.color, secondary: player.accent }
+      const hitPalette =
+        player.hitTimer > 0 ? { primary: '#ffd5d5', secondary: '#ffffff' } : basePalette
+      drawPixelSprite(
+        ctx,
+        sprite,
+        playerSpriteX + jitter,
+        playerSpriteY + jitter,
+        playerSpriteSize,
+        hitPalette,
+        player.facing === 'left',
+      )
+    }
 
     if (player.invuln > 0) {
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)'
